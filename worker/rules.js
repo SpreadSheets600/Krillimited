@@ -84,7 +84,7 @@ function settle(s, now) {
 function reveal(s, now) {
   const { q, cat } = s.prompts[s.round]
   Object.assign(s, { phase: 'reveal', deadline: now + READ_MS })
-  for (const p of s.players) p.results.push({ ...(p.result ?? evaluation({ reaction: 'Lost contact with the surface.' })), answer: p.answer ?? '', q, cat })
+  for (const p of s.players) p.results.push({ ...(p.result ?? evaluation({ reaction: 'Lost contact with the surface.' })), answer: p.result?.meant || p.answer || '', typed: p.answer ?? '', q, cat })
 }
 
 function advance(s, now) {

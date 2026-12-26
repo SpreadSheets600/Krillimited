@@ -25,11 +25,13 @@ function oneTypoApart(a, b) {
   return long.slice(i + 1) === short.slice(i)
 }
 
+// The bank's entry for an answer: { tier, name }. `name` is the bank's spelling when the answer had a typo.
 export function lookup(prompt, answer) {
   const guess = key(answer, prompt.q)
   const entries = VALID_TIERS.flatMap((tier) =>
-    prompt.a[tier].flatMap((entry) => entry.split('/').map((alias) => [tier, key(alias, prompt.q)])))
-  return (entries.find(([, k]) => k === guess) ?? entries.find(([, k]) => oneTypoApart(k, guess)))?.[0]
+    prompt.a[tier].flatMap((entry) => entry.split('/').map((name) => ({ tier, name, k: key(name, prompt.q) }))))
+  const exact = entries.find((e) => e.k === guess)
+  return exact ? { tier: exact.tier, name: answer } : entries.find((e) => oneTypoApart(e.k, guess))
 }
 
 const REACTIONS = {
@@ -52,26 +54,32 @@ async function askApi(prompt, answer) {
   const res = await fetch('/api/judge', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ prompt: prompt.q, answer, scale: Object.fromEntries(VALID_TIERS.map((t) => [t, prompt.a[t].slice(0, 5)])) }),
+    body: JSON.stringify({ prompt: prompt.q, answer, scale: prompt.a }),
     signal: AbortSignal.timeout(6000),
   })
   if (!res.ok) throw new Error(res.status)
   return res.json()
 }
 
-// Prompt bank first (instant and consistent), then the LLM. Rooms run this on the server and pass their own `ask`.
+// Prompt bank first (instant and consistent), then the LLM. The LLM also says what a half-typed or misspelled
+// answer meant ("bomkeysh" is Byomkesh Bakshi), and if the bank knows that, the bank's tier wins. Rooms run this on the server and pass their own `ask`.
 export async function judge(prompt, answer, ask = askApi) {
-  const ex = examples(prompt, answer)
-  if (!answer) return evaluation({ ...ex, valid: false, reaction: 'You ran out of air.' })
-
-  const tier = lookup(prompt, answer)
-  if (tier) return evaluation({ ...ex, valid: true, tier, reaction: pick(REACTIONS[tier]) })
+  const verdict = (raw, meant = answer) =>
+    evaluation({ ...raw, ...examples(prompt, meant), meant: key(meant, prompt.q) === key(answer, prompt.q) ? '' : meant })
+  const known = (text) => {
+    const hit = lookup(prompt, text)
+    return hit && verdict({ valid: true, tier: hit.tier, reaction: pick(REACTIONS[hit.tier]) }, hit.name)
+  }
+  if (!answer) return verdict({ valid: false, reaction: 'You ran out of air.' })
+  const listed = known(answer)
+  if (listed) return listed
 
   try {
     // the model occasionally stalls, and a second call then answers in a second or two
-    return evaluation({ ...(await ask(prompt, answer).catch(() => ask(prompt, answer))), ...ex })
+    const raw = await ask(prompt, answer).catch(() => ask(prompt, answer))
+    return known(raw.meant || answer) ?? verdict(raw, raw.meant || answer)
   } catch {
     // shortcut: an unlisted answer can't be checked offline, so it scores mid-table; matters only if /api/judge is down
-    return evaluation({ ...ex, valid: true, tier: 'schooler', reaction: 'The judge is unreachable, so you get the benefit of the doubt.' })
+    return verdict({ valid: true, tier: 'schooler', reaction: 'The judge is unreachable, so you get the benefit of the doubt.' })
   }
 }

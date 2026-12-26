@@ -5,6 +5,7 @@ import { TIERS, VALID_TIERS, evaluation, isPrompt } from '../src/tiers.js'
 import { drawRun, markSeen, parseBank } from '../src/prompts.js'
 import { judge, lookup } from '../src/judge.js'
 import { fallPlan } from '../src/world.js'
+import { judgeAnswer } from '../worker/llm.js'
 import { answer, expire, join, judged, leave, newRoom, next, start, turnOf, view } from '../worker/rules.js'
 
 const store = {}
@@ -16,16 +17,16 @@ const find = (q) => bank.find((p) => p.q === q)
 test('bank rows are complete and no answer sits in two tiers', () => {
   for (const p of bank) {
     assert.ok(isPrompt(p), p.q)
-    for (const t of VALID_TIERS) for (const entry of p.a[t]) for (const alias of entry.split('/')) assert.equal(lookup(p, alias), t, `${p.q}: ${alias}`)
+    for (const t of VALID_TIERS) for (const entry of p.a[t]) for (const alias of entry.split('/')) assert.equal(lookup(p, alias)?.tier, t, `${p.q}: ${alias}`)
   }
 })
 
 test('lookup forgives articles, plurals, accents, prompt words and one typo', () => {
-  assert.equal(lookup(find('A sea'), 'The Arabian Sea'), 'schooler')
-  assert.equal(lookup(find('A pizza topping'), 'Mushroom'), 'plankton')
-  assert.equal(lookup(find('A type of cheese'), 'Époisses'), 'krillion')
-  assert.equal(lookup(find('A type of cheese'), 'mozarella'), 'plankton')
-  assert.equal(lookup(find('A landlocked country'), 'France'), undefined)
+  assert.equal(lookup(find('A sea'), 'The Arabian Sea')?.tier, 'schooler')
+  assert.equal(lookup(find('A pizza topping'), 'Mushroom')?.tier, 'plankton')
+  assert.equal(lookup(find('A type of cheese'), 'Époisses')?.tier, 'krillion')
+  assert.equal(lookup(find('A type of cheese'), 'mozarella')?.tier, 'plankton')
+  assert.equal(lookup(find('A landlocked country'), 'France')?.tier, undefined)
 })
 
 test('points and depth come from the tier, never from the model', () => {
@@ -49,6 +50,30 @@ test('timeouts miss, and an unreachable judge still returns a score', async () =
   globalThis.fetch = async () => { throw new Error('offline') }
   assert.equal((await judge(bank[0], '')).tier, 'miss')
   assert.equal((await judge(bank[0], 'something unlisted')).tier, 'schooler')
+})
+
+test('a mangled answer is scored as what the player meant', async () => {
+  const detective = find('A fictional detective')
+  const says = (raw) => async () => ({ valid: true, tier: 'rare', reaction: 'Hm.', ...raw })
+  const bomkeysh = await judge(detective, 'bomkeysh', says({ meant: 'Byomkesh Bakshi' }))
+  assert.deepEqual([bomkeysh.meant, bomkeysh.tier], ['Byomkesh Bakshi', 'krillion'], 'the bank outranks the model')
+  assert.equal((await judge(detective, 'hercule poirott', says({}))).meant, 'hercule poirot', 'one typo needs no model')
+  assert.equal((await judge(detective, 'byomkesh bakshi', says({}))).meant, '', 'nothing to correct')
+  const unlisted = await judge(detective, 'jon luther', says({ meant: 'DCI John Luther of the Yard' }))
+  assert.deepEqual([unlisted.meant, unlisted.tier], ['DCI John Luther of the Yard', 'rare'])
+  assert.equal((await judge(find('A landlocked country'), 'frnace', says({ valid: false, meant: 'France' }))).tier, 'miss')
+})
+
+test('the same answer is only sent to the model once', async () => {
+  const cache = new Map()
+  globalThis.caches = { default: { match: async (k) => cache.get(k)?.clone(), put: async (k, v) => { cache.set(k, v) } } }
+  let calls = 0
+  const env = { LLM_MODEL: 'm', AI: { run: async () => { calls++; return { response: '{"meant":"x","valid":true,"tier":"rare","reaction":"Hm."}' } } } }
+  const first = await judgeAnswer(env, 'A sea', { plankton: ['red sea'] }, 'Foo')
+  assert.deepEqual(await judgeAnswer(env, 'A sea', { plankton: ['red sea'] }, ' foo '), first)
+  assert.equal(calls, 1)
+  await judgeAnswer(env, 'A sea', { krillion: ['red sea'] }, 'foo')
+  assert.equal(calls, 2, 'a different scale is a different question')
 })
 
 test('an object breaks every shelf above its tier and rests at its own depth', () => {

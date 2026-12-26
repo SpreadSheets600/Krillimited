@@ -1,5 +1,4 @@
 import { DurableObject } from 'cloudflare:workers'
-import { VALID_TIERS } from '../src/tiers.js'
 import { judge } from '../src/judge.js'
 import { judgeAnswer } from './llm.js'
 import { answer, expire, join, judged, leave, newRoom, next, start, turnOf, view } from './rules.js'
@@ -64,7 +63,7 @@ export class Room extends DurableObject {
       const { success } = await this.env.LIMITER.limit({ key: `room ${this.ctx.id}` })
       if (!success) throw new Error('Too many answers')
       return Promise.race([
-        judgeAnswer(this.env, prompt.q, Object.fromEntries(VALID_TIERS.map((t) => [t, prompt.a[t].slice(0, 5)])), given),
+        judgeAnswer(this.env, prompt.q, prompt.a, given),
         new Promise((_, no) => setTimeout(no, 6000, new Error('Judge stalled'))),
       ])
     })

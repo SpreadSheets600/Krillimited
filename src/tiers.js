@@ -21,6 +21,7 @@ export function evaluation(raw) {
     tier,
     points,
     depth: points * 10,
+    meant: line(raw?.meant), // the answer spelled out, when that differs from what was typed
     reaction: line(raw?.reaction),
     plankton_example: line(raw?.plankton_example),
     rare_example: line(raw?.rare_example),

@@ -50,7 +50,7 @@ export async function topUp(bank) {
     const res = await fetch('/api/prompts', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ avoid: pool(bank).map((p) => p.q).slice(-120) }),
+      body: JSON.stringify({ avoid: pool(bank).map((p) => p.q).slice(-400) }),
     })
     const { prompts } = await res.json()
     const known = new Set(pool(bank).map((p) => p.q.toLowerCase()))

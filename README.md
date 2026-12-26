@@ -106,7 +106,7 @@ For a deployed site, set the first two as `vars` in `wrangler.jsonc` and the key
 
 ### Limits
 
-The Workers AI free plan allows 10,000 neurons a day, roughly 1,200 judged answers. Answers from the built-in prompt bank don't count. Past that, unknown answers score as Schoolers until the next day. Each IP address gets 40 API calls a minute.
+The Workers AI free plan allows 10,000 neurons a day, roughly 2,300 judged answers. Answers from the built-in prompt bank don't count, and neither does an answer someone nearby already gave to the same prompt, as verdicts are remembered for a month. Past that, unknown answers score as Schoolers until the next day. Each IP address gets 40 API calls a minute.
 
 <br>
 <img src="docs/shelf-5.png" width="100%" alt="">
@@ -127,7 +127,9 @@ Preact and Vite in the browser, one Cloudflare Worker behind it.
 | `src/Pixel.jsx` | Lettering, frames and icons |
 | `src/sound.js` | Effects and music |
 
-**The judge.** Common answers come from `src/bank.txt` and score instantly, forgiving typos, plurals and accents. Anything else goes to the model in `worker/llm.js`, which picks a tier and writes the reaction. Points always come from code, never from the model. When you're running low on prompts you haven't seen, the model writes new ones.
+**The prompts.** `src/bank.txt` holds 300 prompts and about 14,500 known answers. Each run draws seven at random, from different categories, and you won't see a repeat until you've been through nearly all of them.
+
+**The judge.** Known answers score instantly, forgiving small typos, plurals and accents. Anything else goes to the model in `worker/llm.js`, which works out what you meant (“bomkeysh” is Byomkesh Bakshi), picks a tier and writes the reaction. If the bank already knows what you meant, the bank's tier wins. Points always come from code, never from the model. When you're running low on prompts you haven't seen, the model writes new ones.
 
 **The rooms.** Each room is a Durable Object named after its code. The server owns the clock, the answers and the scores.
 

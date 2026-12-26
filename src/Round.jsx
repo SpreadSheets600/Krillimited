@@ -57,7 +57,7 @@ function Contrast({ result }) {
 const properNames = (s) => s.toLowerCase().replace(/titanic|bismarck|alvin|burj khalifa/, (w) => w.replace(/\b\w/g, (c) => c.toUpperCase()))
 
 export function Reveal({ result, before, last, onNext }) {
-  const { tier, depth, answer, reaction } = result
+  const { tier, depth, answer, meant, typed, reaction } = result
   const passed = PLACES.findLast(([m]) => m > before && m <= before + depth)
   const word = answer ? TIERS[tier].label : 'Out of air'
   return (
@@ -67,7 +67,7 @@ export function Reveal({ result, before, last, onNext }) {
       </h2>
       <p class="gain"><PixelText ramp="paper" size={1}>{depth ? `+${metres(depth)} m` : '0 m'}</PixelText></p>
       <div class="panel verdict">
-        <p class="reaction">{answer && <q>{answer}</q>} {reaction}{passed && <span class="passed"> You just passed {metres(passed[0])} m: {properNames(passed[1])}.</span>}</p>
+        <p class="reaction">{answer && <q>{answer}</q>}{meant && <small> (you typed “{typed}”)</small>} {reaction}{passed && <span class="passed"> You just passed {metres(passed[0])} m: {properNames(passed[1])}.</span>}</p>
         <Contrast result={result} />
         <NextButton delay={350} onClick={onNext}>{last ? 'See how deep you got' : 'Next prompt'}</NextButton>
       </div>
@@ -88,7 +88,7 @@ export function RoundBoard({ players, round, last, waiting, onNext }) {
             <li key={p.name} class={`t-${r.tier}`} style={{ '--c': p.color }}>
               <Sprite of={icon[r.tier]} size={0.5} />
               <span class="diver-name">{p.name}</span>
-              <span class="row-answer">{r.answer || 'Out of air'}<small>{r.reaction}</small></span>
+              <span class="row-answer">{r.answer || 'Out of air'}<small>{r.meant && `Typed “${r.typed}”. `}{r.reaction}</small></span>
               <span class="row-tier">{TIERS[r.tier].label}<small>{r.depth ? `+${metres(r.depth)} m` : '0 m'}</small></span>
               <span class="row-total">{metres(total(p) * 10)} m</span>
             </li>

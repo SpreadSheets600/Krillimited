@@ -103,7 +103,7 @@ export function App() {
     }
     const id = runId.current
     // In a party, judging starts while the device changes hands, so the drop rarely waits.
-    pending.current[turn] = judge(prompt, answer).then((r) => ({ ...r, answer, q: prompt.q, cat: prompt.cat }))
+    pending.current[turn] = judge(prompt, answer).then((r) => ({ ...r, answer: r.meant || answer, typed: answer, q: prompt.q, cat: prompt.cat }))
     if (turn < players.length - 1) {
       const next = { ...run, turn: turn + 1 }
       setRun(next)
@@ -111,7 +111,7 @@ export function App() {
       return handOver(next)
     }
 
-    const results = await drop(Promise.all(pending.current), party ? undefined : answer)
+    const results = await drop(Promise.all(pending.current))
     if (id !== runId.current) return
 
     const scored = players.map((p, i) => ({ ...p, results: [...p.results, results[i]] }))
@@ -129,12 +129,12 @@ export function App() {
   }
 
   // Lifts the objects, waits for the verdicts, lets go. Callers check runId afterwards.
-  async function drop(verdicts, label) {
+  async function drop(verdicts) {
     const id = runId.current
     setPhase('fall')
     scene.windUp()
     const [results] = await Promise.all([verdicts, wait(SUSPENSE)])
-    if (id === runId.current) await scene.drop(results.map((r) => r.tier), label)
+    if (id === runId.current) await scene.drop(results.map((r) => r.tier), results.length > 1 ? undefined : results[0].answer)
     return results
   }
 
